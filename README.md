@@ -36,8 +36,9 @@ uv run yt download URL [keywords...] [options]
 |--------|---------|-------------|
 | `-d, --download` | off | Download videos (default: list only) |
 | `-n, --max N` | all | Maximum number of videos |
-| `-o, --output DIR` | `./downloads` | Output directory |
+| `-o, --output DIR` | `./download` | Output directory |
 | `-r, --resolution` | `1080` | Max resolution: `720`, `1080`, or `best` |
+| `--container` | `mkv` | Final video container: `mkv` or `mp4` |
 | `--shorts` | off | Include shorts (≤60s) |
 | `--only-shorts` | off | Only download shorts |
 
@@ -51,6 +52,9 @@ uv run yt download https://www.youtube.com/@SomeChannel crossing
 
 # Download matching videos at 720p
 uv run yt download https://www.youtube.com/@SomeChannel crossing -d -r 720
+
+# Download matching videos as MP4
+uv run yt download https://www.youtube.com/@SomeChannel crossing -d --container mp4
 ```
 
 ### Transcribe

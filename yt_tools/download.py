@@ -4,6 +4,11 @@ import subprocess
 from pathlib import Path
 
 
+DEFAULT_CONTAINER = "mkv"
+DEFAULT_OUTPUT_DIR = "./download"
+SUPPORTED_CONTAINERS = {"mkv", "mp4"}
+
+
 def filter_videos(videos: list[dict], filters: dict) -> list[dict]:
     """Apply filters to video list."""
     result = []
@@ -36,6 +41,9 @@ def list_videos(url: str) -> list[dict]:
     """Fetch all videos from a channel/playlist."""
     args = ["yt-dlp", "--flat-playlist", "--print", "%(id)s\t%(duration)s\t%(title)s", url]
     result = subprocess.run(args, capture_output=True, text=True)
+    if result.returncode:
+        message = result.stderr.strip() or result.stdout.strip() or "yt-dlp failed"
+        raise RuntimeError(message)
 
     videos = []
     for line in result.stdout.strip().split("\n"):
@@ -50,25 +58,48 @@ def list_videos(url: str) -> list[dict]:
     return videos
 
 
-def download_videos(videos: list[dict], output_dir: str, resolution: str = "1080") -> None:
+def download_videos(
+    videos: list[dict],
+    output_dir: str = DEFAULT_OUTPUT_DIR,
+    resolution: str = "1080",
+    container: str = DEFAULT_CONTAINER,
+) -> None:
     """Download videos by ID."""
+    if container not in SUPPORTED_CONTAINERS:
+        options = ", ".join(sorted(SUPPORTED_CONTAINERS))
+        raise ValueError(f"container must be one of: {options}")
+
     output_path = Path(output_dir)
     output_path.mkdir(parents=True, exist_ok=True)
 
-    # H.264 video + AAC audio for maximum TV USB compatibility
-    # Most TVs cannot decode AV1/VP9 video or Opus audio via USB
+    # Prefer H.264 video + AAC audio for TV USB compatibility.
+    # Fall back to other codecs, then force the requested non-WebM container.
     if resolution == "best":
-        fmt = "bestvideo[vcodec^=avc1]+bestaudio[ext=m4a]/bestvideo[vcodec^=avc1]+bestaudio/best[vcodec^=avc1]"
+        fmt = (
+            "bestvideo[vcodec^=avc1]+bestaudio[ext=m4a]/"
+            "bestvideo[vcodec^=avc1]+bestaudio/"
+            "best[vcodec^=avc1]/bestvideo+bestaudio/best"
+        )
     else:
-        fmt = f"bestvideo[height<={resolution}][vcodec^=avc1]+bestaudio[ext=m4a]/bestvideo[height<={resolution}][vcodec^=avc1]+bestaudio/best[height<={resolution}][vcodec^=avc1]"
+        height = f"[height<={resolution}]"
+        fmt = (
+            f"bestvideo{height}[vcodec^=avc1]+bestaudio[ext=m4a]/"
+            f"bestvideo{height}[vcodec^=avc1]+bestaudio/"
+            f"best{height}[vcodec^=avc1]/bestvideo{height}+bestaudio/"
+            f"best{height}"
+        )
+
+    merge_container = "mkv" if container == "mp4" else container
+    postprocessor = "--recode-video" if container == "mp4" else "--remux-video"
 
     for v in videos:
         video_url = f"https://www.youtube.com/watch?v={v['id']}"
         args = [
             "yt-dlp",
             "-f", fmt,
-            "--merge-output-format", "mp4",
-            "-o", f"{output_path}/%(title)s.%(ext)s",
+            "--merge-output-format", merge_container,
+            postprocessor, container,
+            "-o", str(output_path / "%(title)s.%(ext)s"),
             video_url
         ]
         print(f"Downloading: {v['title'][:70]}...")

@@ -5,6 +5,8 @@ import os
 import sys
 
 from yt_tools.download import (
+    DEFAULT_CONTAINER,
+    DEFAULT_OUTPUT_DIR,
     download_videos,
     filter_videos,
     format_duration,
@@ -30,7 +32,12 @@ def cmd_download(args):
     }
 
     print(f"Fetching videos from {args.url}...")
-    videos = list_videos(args.url)
+    try:
+        videos = list_videos(args.url)
+    except RuntimeError as e:
+        print(f"Error fetching videos:\n{e}", file=sys.stderr)
+        return 1
+
     videos = filter_videos(videos, filters)
 
     if args.max:
@@ -47,7 +54,7 @@ def cmd_download(args):
 
     if args.download:
         print()
-        download_videos(videos, args.output, args.resolution)
+        download_videos(videos, args.output, args.resolution, args.container)
 
     return 0
 
@@ -119,8 +126,19 @@ def main():
     dl_parser.add_argument("keywords", nargs="*", help="Keywords that must appear in title")
     dl_parser.add_argument("-d", "--download", action="store_true", help="Download (default: list only)")
     dl_parser.add_argument("-n", "--max", type=int, help="Maximum number of videos")
-    dl_parser.add_argument("-o", "--output", default="./downloads", help="Output directory")
+    dl_parser.add_argument(
+        "-o",
+        "--output",
+        default=DEFAULT_OUTPUT_DIR,
+        help=f"Output directory (default: {DEFAULT_OUTPUT_DIR})",
+    )
     dl_parser.add_argument("-r", "--resolution", default="1080", help="Max resolution: 720, 1080, or best")
+    dl_parser.add_argument(
+        "--container",
+        choices=["mkv", "mp4"],
+        default=DEFAULT_CONTAINER,
+        help="Final video container",
+    )
     dl_parser.add_argument("--shorts", action="store_true", help="Include shorts (<=60s)")
     dl_parser.add_argument("--only-shorts", action="store_true", help="Only shorts")
     dl_parser.set_defaults(func=cmd_download)
