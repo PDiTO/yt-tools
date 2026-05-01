@@ -5,7 +5,7 @@ from pathlib import Path
 
 
 DEFAULT_CONTAINER = "mkv"
-DEFAULT_OUTPUT_DIR = "./download"
+DEFAULT_OUTPUT_DIR = "./downloads"
 SUPPORTED_CONTAINERS = {"mkv", "mp4"}
 
 

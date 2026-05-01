@@ -36,7 +36,7 @@ uv run yt download URL [keywords...] [options]
 |--------|---------|-------------|
 | `-d, --download` | off | Download videos (default: list only) |
 | `-n, --max N` | all | Maximum number of videos |
-| `-o, --output DIR` | `./download` | Output directory |
+| `-o, --output DIR` | `./downloads` | Output directory |
 | `-r, --resolution` | `1080` | Max resolution: `720`, `1080`, or `best` |
 | `--container` | `mkv` | Final video container: `mkv` or `mp4` |
 | `--shorts` | off | Include shorts (≤60s) |
