@@ -148,13 +148,14 @@ def main():
         "transcribe",
         aliases=["tr"],
         help="Transcribe a YouTube video or local audio file",
-        description="Download audio from YouTube and transcribe with Parakeet-MLX."
+        description="Download audio from YouTube and transcribe it locally: "
+                    "Parakeet-MLX on Apple Silicon, Qwen3-ASR on a CUDA GPU."
     )
     tr_parser.add_argument("source", help="YouTube URL or local WAV file path")
     tr_parser.add_argument("--outdir", default="transcriptions", help="Output directory")
-    tr_parser.add_argument("--model", default=DEFAULT_MODEL_REPO, help="Parakeet-MLX model repo")
-    tr_parser.add_argument("--chunk-seconds", type=float, default=DEFAULT_CHUNK_SECONDS, help="Chunk size")
-    tr_parser.add_argument("--overlap-seconds", type=float, default=DEFAULT_OVERLAP_SECONDS, help="Overlap between chunks")
+    tr_parser.add_argument("--model", default=DEFAULT_MODEL_REPO, help=f"Model repo (default: {DEFAULT_MODEL_REPO})")
+    tr_parser.add_argument("--chunk-seconds", type=float, default=DEFAULT_CHUNK_SECONDS, help="Chunk size (Parakeet-MLX only)")
+    tr_parser.add_argument("--overlap-seconds", type=float, default=DEFAULT_OVERLAP_SECONDS, help="Overlap between chunks (Parakeet-MLX only)")
     tr_parser.set_defaults(func=cmd_transcribe)
 
     args = parser.parse_args()

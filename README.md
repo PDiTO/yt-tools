@@ -7,6 +7,7 @@ A command-line tool to download and transcribe YouTube videos.
 - Python 3.12+
 - [uv](https://docs.astral.sh/uv/)
 - ffmpeg (for transcription)
+- For transcription: an Apple Silicon Mac, or Linux with an NVIDIA GPU (about 5 GB free VRAM)
 
 ## Installation
 
@@ -59,7 +60,10 @@ uv run yt download https://www.youtube.com/@SomeChannel crossing -d --container 
 
 ### Transcribe
 
-Download audio from YouTube and transcribe using Parakeet-MLX.
+Download audio from YouTube and transcribe it with a local model. The backend depends on the machine:
+
+- **Apple Silicon Mac:** [Parakeet-MLX](https://github.com/senstella/parakeet-mlx).
+- **Linux with an NVIDIA GPU:** [Qwen3-ASR-1.7B](https://huggingface.co/Qwen/Qwen3-ASR-1.7B). The audio is split at quiet points into pieces of about two minutes. The JSON output has each piece's start and end time.
 
 ```bash
 uv run yt transcribe SOURCE [options]
@@ -68,9 +72,9 @@ uv run yt transcribe SOURCE [options]
 | Option | Default | Description |
 |--------|---------|-------------|
 | `--outdir DIR` | `transcriptions` | Output directory |
-| `--model REPO` | `mlx-community/parakeet-tdt-0.6b-v2` | Parakeet-MLX model |
-| `--chunk-seconds N` | `120` | Chunk size for transcription |
-| `--overlap-seconds N` | `15` | Overlap between chunks |
+| `--model REPO` | `mlx-community/parakeet-tdt-0.6b-v2` on Mac, `Qwen/Qwen3-ASR-1.7B` on Linux | Model repo; `mlx-community/*` repos use Parakeet-MLX |
+| `--chunk-seconds N` | `120` | Chunk size (Parakeet-MLX only) |
+| `--overlap-seconds N` | `15` | Overlap between chunks (Parakeet-MLX only) |
 
 Examples:
 ```bash

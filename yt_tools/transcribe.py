@@ -2,11 +2,12 @@
 
 import json
 import os
+import platform
 import shutil
 import sys
 import threading
 import time
-from dataclasses import asdict, is_dataclass
+from dataclasses import asdict, dataclass, field, is_dataclass
 from itertools import cycle
 from typing import Optional, Tuple
 
@@ -18,9 +19,15 @@ try:
 except Exception:
     np = None
 
-DEFAULT_MODEL_REPO = "mlx-community/parakeet-tdt-0.6b-v2"
+# Apple Silicon runs Parakeet-MLX; other machines run Qwen3-ASR on a CUDA GPU.
+MLX_MODEL_REPO = "mlx-community/parakeet-tdt-0.6b-v2"
+QWEN_MODEL_REPO = "Qwen/Qwen3-ASR-1.7B"
+USE_MLX = sys.platform == "darwin" and platform.machine() == "arm64"
+DEFAULT_MODEL_REPO = MLX_MODEL_REPO if USE_MLX else QWEN_MODEL_REPO
 DEFAULT_CHUNK_SECONDS = 120.0
 DEFAULT_OVERLAP_SECONDS = 15.0
+QWEN_SAMPLE_RATE = 16000
+QWEN_CHUNK_SECONDS = 120.0
 
 
 def ensure_ffmpeg_available() -> None:
@@ -106,24 +113,91 @@ def download_audio_with_ytdlp(
     return wav_path, base_name
 
 
+@dataclass
+class TranscriptSegment:
+    start: float
+    end: float
+    text: str
+
+
+@dataclass
+class Transcript:
+    text: str
+    model: str
+    language: str = ""
+    segments: list[TranscriptSegment] = field(default_factory=list)
+
+
 def transcribe_audio(
     audio_path: str,
     model_repo: str = DEFAULT_MODEL_REPO,
     chunk_seconds: float = DEFAULT_CHUNK_SECONDS,
     overlap_seconds: float = DEFAULT_OVERLAP_SECONDS,
 ):
-    """Transcribe an audio file with Parakeet-MLX and return the result object."""
+    """Transcribe an audio file and return a result object with a .text field."""
+    if model_repo.startswith("mlx-community/"):
+        return _transcribe_mlx(audio_path, model_repo, chunk_seconds, overlap_seconds)
+    return _transcribe_qwen(audio_path, model_repo)
+
+
+def _transcribe_mlx(audio_path, model_repo, chunk_seconds, overlap_seconds):
     from parakeet_mlx import from_pretrained
 
     model = from_pretrained(model_repo)
     model.encoder.set_attention_model("rel_pos_local_attn", (256, 256))
 
-    result = model.transcribe(
+    return model.transcribe(
         audio_path,
         chunk_duration=chunk_seconds,
         overlap_duration=overlap_seconds,
     )
-    return result
+
+
+def _transcribe_qwen(audio_path: str, model_repo: str) -> Transcript:
+    import torch
+    from qwen_asr import Qwen3ASRModel
+    from qwen_asr.inference.utils import normalize_audio_input, split_audio_into_chunks
+
+    if not torch.cuda.is_available():
+        raise RuntimeError("Qwen3-ASR needs a CUDA GPU, and none was found.")
+
+    # Turing and older GPUs have no fast bfloat16, so fall back to float16.
+    major, _ = torch.cuda.get_device_capability()
+    dtype = torch.bfloat16 if major >= 8 else torch.float16
+
+    model = Qwen3ASRModel.from_pretrained(
+        model_repo,
+        dtype=dtype,
+        device_map="cuda:0",
+        max_inference_batch_size=1,
+        max_new_tokens=2048,
+    )
+
+    # Split at quiet points into pieces of about two minutes, so each fits in
+    # VRAM and the token budget. Pieces are contiguous, so offsets are exact.
+    wav = normalize_audio_input(audio_path)
+    pieces = split_audio_into_chunks(wav, QWEN_SAMPLE_RATE, max_chunk_sec=QWEN_CHUNK_SECONDS)
+
+    segments: list[TranscriptSegment] = []
+    languages: list[str] = []
+    for piece, offset in tqdm(pieces, desc="Transcribing", unit="chunk", leave=False):
+        result = model.transcribe(audio=(piece, QWEN_SAMPLE_RATE))[0]
+        segments.append(
+            TranscriptSegment(
+                start=round(offset, 2),
+                end=round(offset + len(piece) / QWEN_SAMPLE_RATE, 2),
+                text=result.text.strip(),
+            )
+        )
+        if result.language:
+            languages.append(result.language)
+
+    return Transcript(
+        text="\n\n".join(seg.text for seg in segments if seg.text),
+        model=model_repo,
+        language=max(set(languages), key=languages.count) if languages else "",
+        segments=segments,
+    )
 
 
 def write_transcripts(
